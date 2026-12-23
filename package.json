@@ -1,6 +1,6 @@
 {
   "name": "url-formatter",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "An Obsidian plugin to format pasted URLs into clean Markdown links.",
   "main": "main.js",
   "private": true,
