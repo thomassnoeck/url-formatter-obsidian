@@ -175,6 +175,43 @@ export class UrlFormatterSettingTab extends PluginSettingTab {
                 });
         });
 
+        const options = patternContainer.createEl('details');
+        options.createEl('summary', { text: 'Format captured text' });
+        new Setting(options)
+            .setName('Decode URL escapes')
+            .setDesc("Turn %20 into a space and %27 into an apostrophe before replacing characters.")
+            .addToggle(toggle => toggle
+                .setValue(patternConfig.decodeUrl ?? false)
+                .onChange(value => {
+                    patternConfig.decodeUrl = value;
+                    updatePreview();
+                    this.plugin.debouncedSaveSettings();
+                }));
+
+        new Setting(options)
+            .setName('Characters to replace')
+            .setDesc('Enter each character once, e.g. -_ for hyphens and underscores. Leave blank to skip.')
+            .addText(text => text
+                .setPlaceholder('-_')
+                .setValue(patternConfig.replaceCharacters ?? '')
+                .onChange(value => {
+                    patternConfig.replaceCharacters = value;
+                    updatePreview();
+                    this.plugin.debouncedSaveSettings();
+                }));
+
+        new Setting(options)
+            .setName('Replace each with')
+            .setDesc('Defaults to one space. Clear the field to remove the characters.')
+            .addText(text => text
+                .setPlaceholder('Remove characters')
+                .setValue(patternConfig.replacementText ?? ' ')
+                .onChange(value => {
+                    patternConfig.replacementText = value;
+                    updatePreview();
+                    this.plugin.debouncedSaveSettings();
+                }));
+
         // Live tester: paste a sample url and preview the formatted result
         const testSetting = new Setting(patternContainer)
             .setName('Test with a sample url')

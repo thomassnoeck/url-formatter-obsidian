@@ -96,6 +96,49 @@ describe('formatUrl', () => {
     });
 });
 
+describe('captured text formatting', () => {
+    const slug = { ...TICKET_PATTERN, pattern: 'https://example[.]com/(.+)', formatString: '$1' };
+
+    it('replaces ticket separators without changing template punctuation or the destination', () => {
+        const plugin = createPlugin([{ ...TICKET_PATTERN, formatString: '$1 - $2', replaceCharacters: '-' }]);
+        expect(plugin.formatUrl('https://acme.example.com/PROJ-12345'))
+            .toBe('[acme - PROJ 12345](https://acme.example.com/PROJ-12345)');
+    });
+
+    it('decodes once before replacing characters in both preview and paste', () => {
+        const pattern = { ...slug, decodeUrl: true, replaceCharacters: '-_' };
+        const plugin = createPlugin([pattern]);
+        const url = 'https://example.com/John%27s%20caf%C3%A9%2Dmenu_today+%2520';
+        const expected = `[John's café menu today+%20](${url})`;
+        expect(plugin.formatUrl(url)).toBe(expected);
+        expect(plugin.formatUrlWithPattern(url, { ...pattern, patternEnabled: false })).toBe(expected);
+    });
+
+    it('leaves legacy patterns untouched', () => {
+        const url = 'https://example.com/John%27s-blog_post';
+        expect(createPlugin([slug]).formatUrl(url)).toBe(`[John%27s-blog_post](${url})`);
+    });
+
+    it('supports literal replacement text, deletion and $0', () => {
+        const pattern = { ...slug, pattern: 'a.b', formatString: '$0', replaceCharacters: '.' };
+        const url = 'https://example.com/a.b';
+        expect(createPlugin([{ ...pattern, replacementText: '$&' }]).formatUrl(url)).toBe(`[a$&b](${url})`);
+        expect(createPlugin([{ ...pattern, replacementText: '' }]).formatUrl(url)).toBe(`[ab](${url})`);
+    });
+
+    it('keeps malformed escapes intact and still replaces separators', () => {
+        const url = 'https://example.com/100%-done';
+        expect(createPlugin([{ ...slug, decodeUrl: true, replaceCharacters: '-' }]).formatUrl(url))
+            .toBe(`[100% done](${url})`);
+    });
+
+    it('keeps decoded brackets and newlines inside a single Markdown label', () => {
+        const url = 'https://example.com/a%5D(b)%0A%5Bc';
+        expect(createPlugin([{ ...slug, decodeUrl: true }]).formatUrl(url))
+            .toBe(`[a\\](b) \\[c](${url})`);
+    });
+});
+
 describe('formatUrlWithPattern', () => {
     it('applies a single pattern regardless of its enabled state (used by the settings preview)', () => {
         const plugin = createPlugin();

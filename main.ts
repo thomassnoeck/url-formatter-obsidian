@@ -4,6 +4,28 @@ import { Extension } from '@codemirror/state';
 import { UrlFormatterSettingTab } from './src/settings-tab';
 import { UrlFormatterSettings, UrlPattern, DEFAULT_SETTINGS } from './src/types';
 
+function formatCapture(value: string, pattern: UrlPattern): string {
+    if (!pattern.decodeUrl && !pattern.replaceCharacters) return value;
+
+    if (pattern.decodeUrl) {
+        try {
+            value = decodeURIComponent(value);
+        } catch {
+            // Keep malformed escapes intact so the pattern still works.
+        }
+    }
+
+    if (pattern.replaceCharacters) {
+        const characters = pattern.replaceCharacters;
+        value = Array.from(value, char =>
+            characters.includes(char) ? (pattern.replacementText ?? ' ') : char
+        ).join('');
+    }
+
+    // Decoded text must not close the Markdown label or introduce line breaks.
+    return value.replace(/[\r\n\t]+/g, ' ').replace(/[\\[\]]/g, '\\$&');
+}
+
 /**
  * URL Formatter Plugin for Obsidian
  * Automatically formats pasted URLs into clean Markdown links using custom patterns
@@ -152,7 +174,9 @@ export default class UrlFormatterPlugin extends Plugin {
 
             // Replace $0, $1, $2, etc., with actual capture group values in a single pass
             const formattedDisplayText = patternConfig.formatString.replace(/\$(\d+)/g,
-                (token, groupIndex) => Number(groupIndex) < match.length ? (match[Number(groupIndex)] ?? '') : token);
+                (token, groupIndex) => Number(groupIndex) < match.length
+                    ? formatCapture(match[Number(groupIndex)] ?? '', patternConfig)
+                    : token);
 
             return `[${formattedDisplayText}](${url})`;
         } catch (e) {

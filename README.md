@@ -96,6 +96,16 @@ https://docs.mycompany.com/pages/getting-started
 
 
 
+### Format captured text
+
+Expand **Format captured text** under a pattern to clean up the link label. These optional settings apply to `$0` and each capture group before insertion. The original URL and any text you type directly into the output format stay unchanged.
+
+1. Enable **Decode URL escapes** to turn `%27` into an apostrophe and `%20` into a space. If a capture contains malformed encoding, it stays encoded.
+2. Set **Characters to replace** to `-_` to replace every hyphen and underscore. Each character is literal.
+3. **Replace each with** defaults to a single space. Enter custom text or clear the field to delete those characters.
+
+For the Jira example, set **Characters to replace** to `-` to display `PROJ 4567`. For a blog slug like `John%27s-first_post`, enable decoding and enter `-_` to display `John's first post`. Make sure the regex captures the encoded characters, for example `https://www\.example\.com/blog/([^/?#]+)`.
+
 ## ☕ Support
 
 Coffee is life and it sure helps me keep going!

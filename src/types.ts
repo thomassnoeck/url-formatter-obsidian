@@ -3,6 +3,9 @@ export interface UrlPattern {
     pattern: string;
     formatString: string;
     patternEnabled: boolean;
+    decodeUrl?: boolean;
+    replaceCharacters?: string;
+    replacementText?: string;
 }
 
 export interface UrlFormatterSettings {
