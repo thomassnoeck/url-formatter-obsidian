@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS } from '../src/types';
 const url = 'https://acme.example.com/ABC-123';
 const link = `[ABC-123 (acme)](${url})`;
 
-function paste(text: string, readOnly = false) {
+function paste(text: string | null, readOnly = false, defaultPrevented = false) {
     const plugin = new UrlFormatterPlugin({} as never, {} as never);
     plugin.settings = DEFAULT_SETTINGS;
     const handlers = vi.spyOn(EditorView, 'domEventHandlers');
@@ -25,7 +25,7 @@ function paste(text: string, readOnly = false) {
     });
     const view = { state, dispatch } as unknown as EditorView;
     const preventDefault = vi.fn();
-    const event = { clipboardData: { getData: () => text }, preventDefault } as unknown as ClipboardEvent;
+    const event = { clipboardData: text === null ? null : { getData: () => text }, preventDefault, defaultPrevented } as unknown as ClipboardEvent;
     const handled = handler.call(view, event, view);
     return { handled, preventDefault, dispatch, state };
 }
@@ -43,7 +43,7 @@ it('trims surrounding clipboard whitespace before matching and inserting', () =>
     expect(paste(` \t${url}\r\n`).state.doc.toString()).toBe(`${link} | ${link}`);
 });
 
-it.each(['', 'plain text', 'https://unrelated.org', url + ' notes', url + '\nnotes', url + '\tmore', url + ' ' + url])(
+it.each([null, url + '\n' + url, '', 'plain text', 'https://unrelated.org', url + ' notes', url + '\nnotes', url + '\tmore', url + ' ' + url])(
     'leaves ordinary paste untouched for %j', text => {
         const { handled, preventDefault, dispatch } = paste(text);
         expect(handled).toBe(false);
@@ -53,4 +53,11 @@ it.each(['', 'plain text', 'https://unrelated.org', url + ' notes', url + '\nnot
 
 it('respects read-only editors', () => {
     expect(paste(url, true).dispatch).not.toHaveBeenCalled();
+});
+
+it('respects a paste already handled by another extension', () => {
+    const { handled, preventDefault, dispatch } = paste(url, false, true);
+    expect(handled).toBe(false);
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
 });
