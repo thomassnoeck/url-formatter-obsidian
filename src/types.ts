@@ -12,6 +12,16 @@ export interface UrlFormatterSettings {
     urlPatterns: UrlPattern[];
 }
 
+// Older settings may omit the toggle and all capture transformations.
+export function hasValidPatternFields(row: Partial<UrlPattern>): boolean {
+    return typeof row.pattern === 'string'
+        && typeof row.formatString === 'string'
+        && (row.patternEnabled == null || typeof row.patternEnabled === 'boolean')
+        && (row.decodeUrl == null || typeof row.decodeUrl === 'boolean')
+        && (row.replaceCharacters == null || typeof row.replaceCharacters === 'string')
+        && (row.replacementText == null || typeof row.replacementText === 'string');
+}
+
 export const DEFAULT_SETTINGS: UrlFormatterSettings = {
     urlPatterns: [
         {

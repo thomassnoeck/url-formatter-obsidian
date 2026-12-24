@@ -225,6 +225,15 @@ describe('pattern priority', () => {
     const first = { ...TICKET_PATTERN, formatString: 'First' };
     const second = { ...TICKET_PATTERN, formatString: 'Second' };
 
+    it.each([
+        { formatString: 42 }, { pattern: true }, { replaceCharacters: 12 },
+        { replacementText: [] }, { patternEnabled: 'false' }, { decodeUrl: 'false' },
+    ])('skips malformed settings %j before a valid match', invalid => {
+        const broken = { ...first, ...invalid } as unknown as UrlPattern;
+        expect(formatUrlWithPattern(url, broken)).toBeNull();
+        expect(formatUrl(url, [broken, second])).toBe(`[Second](${url})`);
+    });
+
     it('leaves the URL alone when there are no patterns', () => {
         expect(formatUrl(url, [])).toBeNull();
     });

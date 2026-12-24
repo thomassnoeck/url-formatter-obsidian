@@ -1,4 +1,4 @@
-import type { UrlPattern } from './types';
+import { hasValidPatternFields, type UrlPattern } from './types';
 
 export function normalizeUrl(text: string): string | null {
     const url = text.trim();
@@ -46,7 +46,7 @@ function markdownDestination(url: string): string {
 
 // Preview also applies disabled patterns, so only the paste path checks the toggle.
 export function formatUrlWithPattern(url: string, pattern: UrlPattern): string | null {
-    if (!pattern.pattern || !pattern.formatString) return null;
+    if (!hasValidPatternFields(pattern) || !pattern.pattern || !pattern.formatString) return null;
 
     let regex: RegExp;
     try {

@@ -9,6 +9,30 @@ function createPlugin(patterns: UrlPattern[] = []): UrlFormatterPlugin {
 }
 
 describe('loadSettings', () => {
+    it('keeps later rules usable when saved rows are malformed', async () => {
+        const plugin = createPlugin();
+        const valid = DEFAULT_SETTINGS.urlPatterns[0];
+        plugin.loadData = async () => ({
+            urlPatterns: [null, { ...valid, formatString: 42 }, { ...valid, replaceCharacters: 7 }, valid],
+        });
+
+        await plugin.loadSettings();
+        expect(plugin.settings.urlPatterns).toMatchObject([
+            { patternEnabled: false, formatString: '', pattern: valid.pattern },
+            { patternEnabled: false, replaceCharacters: '', formatString: valid.formatString },
+            valid,
+        ]);
+        expect(plugin.formatUrl('https://acme.example.com/ABC-123'))
+            .toBe('[ABC-123 (acme)](https://acme.example.com/ABC-123)');
+    });
+
+    it('does not throw or activate unrelated defaults for a malformed pattern list', async () => {
+        const plugin = createPlugin();
+        plugin.loadData = async () => ({ urlPatterns: 'invalid' });
+        await plugin.loadSettings();
+        expect(plugin.settings.urlPatterns).toEqual([]);
+    });
+
     it('falls back to the default patterns when no data is stored', async () => {
         const plugin = new UrlFormatterPlugin({} as never, {} as never);
         plugin.loadData = async () => null;

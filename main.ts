@@ -3,7 +3,7 @@ import { EditorView } from '@codemirror/view';
 import { Extension } from '@codemirror/state';
 import { formatUrl } from './src/formatter';
 import { UrlFormatterSettingTab } from './src/settings-tab';
-import { UrlFormatterSettings, DEFAULT_SETTINGS } from './src/types';
+import { UrlFormatterSettings, DEFAULT_SETTINGS, hasValidPatternFields } from './src/types';
 
 /**
  * URL Formatter Plugin for Obsidian
@@ -56,15 +56,28 @@ export default class UrlFormatterPlugin extends Plugin {
     async loadSettings() {
         const loadedData = await this.loadData();
 
-        this.settings = {
-            urlPatterns: loadedData?.urlPatterns ?? DEFAULT_SETTINGS.urlPatterns.map(p => ({ ...p }))
-        };
+        const rows = loadedData?.urlPatterns ?? DEFAULT_SETTINGS.urlPatterns;
+        this.settings = { urlPatterns: [] };
+        if (!Array.isArray(rows)) return;
 
-        // Ensure backward compatibility for patternEnabled property
-        this.settings.urlPatterns = this.settings.urlPatterns.map(pattern => ({
-            ...pattern,
-            patternEnabled: pattern.patternEnabled ?? true
-        }));
+        for (const row of rows) {
+            if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+            // Keep damaged rules editable, but don't apply them until repaired.
+            const pattern = hasValidPatternFields(row) ? row : {
+                ...row,
+                patternEnabled: false,
+                pattern: typeof row.pattern === 'string' ? row.pattern : '',
+                formatString: typeof row.formatString === 'string' ? row.formatString : '',
+                decodeUrl: row.decodeUrl === true,
+                replaceCharacters: typeof row.replaceCharacters === 'string' ? row.replaceCharacters : '',
+                replacementText: typeof row.replacementText === 'string' ? row.replacementText : ' ',
+            };
+            this.settings.urlPatterns.push({
+                ...pattern,
+                name: typeof pattern.name === 'string' ? pattern.name : '',
+                patternEnabled: pattern.patternEnabled ?? true,
+            });
+        }
     }
 
     /**
