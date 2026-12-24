@@ -188,6 +188,22 @@ describe('Markdown destinations', () => {
 describe('capture edge cases', () => {
     const slug = { ...TICKET_PATTERN, pattern: '^https://example[.]com/(.+)$', formatString: '$1' };
 
+    it.each([
+        ['abc]def', 'abc\\]def'],
+        ['abc[def', 'abc\\[def'],
+        ['a[b]c', 'a\\[b\\]c'],
+    ])('escapes raw brackets in %s without changing the template or destination', (path, label) => {
+        const url = `https://example.com/${path}`;
+        const pattern = { ...slug, formatString: '**$1**' };
+        expect(formatUrl(url, [pattern])).toBe(`[**${label}**](${url})`);
+    });
+
+    it('escapes brackets introduced by a replacement exactly once', () => {
+        const pattern = { ...slug, replaceCharacters: '-', replacementText: '[]' };
+        const url = 'https://example.com/a-b';
+        expect(formatUrl(url, [pattern])).toBe(`[a\\[\\]b](${url})`);
+    });
+
     it('substitutes an empty string for an unmatched optional group', () => {
         const pattern = { ...slug, pattern: '/item(-sale)?$', formatString: 'Item$1' };
         expect(formatUrl('https://example.com/item', [pattern])).toBe('[Item](https://example.com/item)');

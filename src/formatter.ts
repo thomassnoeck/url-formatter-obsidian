@@ -13,8 +13,6 @@ export function normalizeUrl(text: string): string | null {
 }
 
 function formatCapture(value: string, pattern: UrlPattern): string {
-    if (!pattern.decodeUrl && !pattern.replaceCharacters) return value;
-
     if (pattern.decodeUrl) {
         try {
             value = decodeURIComponent(value);
@@ -30,7 +28,7 @@ function formatCapture(value: string, pattern: UrlPattern): string {
         ).join('');
     }
 
-    // Decoded text must not close the Markdown label or introduce line breaks.
+    // Escape only captured text, leaving the user's Markdown template intact.
     return value.replace(/[\r\n\t]+/g, ' ').replace(/[\\[\]]/g, '\\$&');
 }
 
