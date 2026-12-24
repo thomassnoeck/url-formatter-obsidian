@@ -3,23 +3,33 @@ import { formatUrlWithPattern, normalizeUrl } from './formatter';
 import type UrlFormatterPlugin from '../main';
 import type { UrlPattern } from './types';
 
-/**
- * Settings UI for the URL Formatter plugin
- * Provides an interface for managing URL patterns and their configurations
- */
-export class UrlFormatterSettingTab extends PluginSettingTab {
-    plugin: UrlFormatterPlugin;
+function regexError(pattern: string): string | null {
+    try {
+        new RegExp(pattern);
+        return null;
+    } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+    }
+}
 
-    constructor(app: App, plugin: UrlFormatterPlugin) {
+export class UrlFormatterSettingTab extends PluginSettingTab {
+    constructor(app: App, public plugin: UrlFormatterPlugin) {
         super(app, plugin);
-        this.plugin = plugin;
     }
 
     display(): void {
         const { containerEl } = this;
         containerEl.empty();
+        this.renderInstructions(containerEl);
+        this.plugin.settings.urlPatterns.forEach((pattern, index) => {
+            this.renderPatternItem(pattern, index);
+        });
+        this.renderAddButton(containerEl);
+        this.renderSupportButton(containerEl);
+    }
 
-        new Setting(containerEl).setName("Custom URL patterns").setHeading();
+    private renderInstructions(containerEl: HTMLElement): void {
+        new Setting(containerEl).setName('Custom URL patterns').setHeading();
         containerEl.createEl('p', { text: 'The first enabled pattern that matches a pasted URL determines the link text. Each pattern has:' });
 
         const ul = containerEl.createEl('ul');
@@ -34,12 +44,9 @@ export class UrlFormatterSettingTab extends PluginSettingTab {
         liWithCode.createEl('code', { text: '$2' });
         liWithCode.appendText(', etc., for capture groups.');
         ul.createEl('li', { text: 'Use the test field under each pattern to try it on a sample URL and preview the result.' });
+    }
 
-        // Render each existing URL pattern
-        this.plugin.settings.urlPatterns.forEach((patternConfig, index) => {
-            this.renderPatternItem(patternConfig, index, containerEl);
-        });
-
+    private renderAddButton(containerEl: HTMLElement): void {
         new Setting(containerEl)
             .addButton(button => button
                 .setButtonText('Add new pattern')
@@ -49,10 +56,9 @@ export class UrlFormatterSettingTab extends PluginSettingTab {
                     await this.plugin.saveSettings();
                     this.display();
                 }));
+    }
 
-        // =========================================================
-        // Buy Me A Coffee Button
-        // =========================================================
+    private renderSupportButton(containerEl: HTMLElement): void {
         const bmcButtonContainer = containerEl.createDiv('url-formatter-bmc-container');
 
         new Setting(bmcButtonContainer)
@@ -63,137 +69,92 @@ export class UrlFormatterSettingTab extends PluginSettingTab {
                         window.open('https://www.buymeacoffee.com/snoeckie', '_blank');
                     });
 
-                const bmcBtnEl = button.buttonEl;
-                bmcBtnEl.addClass('url-formatter-bmc-button');
+                button.buttonEl.addClass('url-formatter-bmc-button');
             });
     }
 
-    /**
-     * Renders a single pattern configuration item in the settings UI
-     * @param patternConfig - The pattern configuration to render
-     * @param index - The index of the pattern in the array
-     * @param containerEl - The parent container element
-     */
-    private renderPatternItem(patternConfig: UrlPattern, index: number, containerEl: HTMLElement): void {
-        const patternContainer = containerEl.createDiv('url-formatter-pattern-item');
-        const fallbackHeading = `Pattern ${index + 1}`;
-
-        // Sample URL the user is testing this pattern against (not persisted)
-        let testUrl = '';
-        let previewEl: HTMLElement;
-
-        const updatePreview = () => {
-            previewEl.removeClass('is-match', 'is-error');
-
-            if (!testUrl) {
-                previewEl.setText('Enter a test URL above to see a live preview of the result.');
-                return;
-            }
-
-            try {
-                new RegExp(patternConfig.pattern);
-            } catch (e) {
-                previewEl.addClass('is-error');
-                previewEl.setText(`Invalid regular expression: ${e instanceof Error ? e.message : String(e)}`);
-                return;
-            }
-
-            if (!patternConfig.pattern || !patternConfig.formatString) {
-                previewEl.setText('Fill in the regular expression and output format string to preview.');
-                return;
-            }
-
-            const url = normalizeUrl(testUrl);
-            if (!url) {
-                previewEl.addClass('is-error');
-                previewEl.setText('Enter one absolute URL without spaces or line breaks.');
-                return;
-            }
-
-            const result = formatUrlWithPattern(url, patternConfig);
-            if (result) {
-                previewEl.addClass('is-match');
-                previewEl.setText(`✓ ${result}`);
-            } else {
-                previewEl.addClass('is-error');
-                previewEl.setText('✗ This URL does not match the regular expression.');
-            }
+    private renderPatternItem(pattern: UrlPattern, index: number): void {
+        const container = this.containerEl.createDiv('url-formatter-pattern-item');
+        const onChange = () => {
+            refreshPreview();
+            this.plugin.debouncedSaveSettings();
         };
 
-        // Pattern header with toggle; shows the pattern's name and follows edits live
-        const headingSetting = new Setting(patternContainer)
-            .setName(patternConfig.name || fallbackHeading)
+        this.renderPatternHeader(container, pattern, index);
+        this.renderRegexSetting(container, pattern, onChange);
+        this.renderFormatSetting(container, pattern, onChange);
+        this.renderCaptureOptions(container, pattern, onChange);
+        const refreshPreview = this.renderPreview(container, pattern);
+        this.renderRemoveButton(container, pattern);
+    }
+
+    private renderPatternHeader(container: HTMLElement, pattern: UrlPattern, index: number): void {
+        const fallbackHeading = `Pattern ${index + 1}`;
+        const headingSetting = new Setting(container)
+            .setName(pattern.name || fallbackHeading)
             .setHeading()
             .addToggle(toggle => toggle
-                .setValue(patternConfig.patternEnabled)
-                .onChange(async (value) => {
-                    patternConfig.patternEnabled = value;
+                .setValue(pattern.patternEnabled)
+                .onChange(async value => {
+                    pattern.patternEnabled = value;
                     await this.plugin.saveSettings();
                 }));
 
-        // Pattern name
-        new Setting(patternContainer)
+        new Setting(container)
             .setName('Pattern name')
             .setDesc('Give the pattern a name so you can identify its purpose. (e.g., "Blog X", "Jira Ticket", ... )')
             .addText(text => text
                 .setPlaceholder('e.g., "example.com"')
-                .setValue(patternConfig.name)
-                .onChange((value) => {
-                    patternConfig.name = value;
+                .setValue(pattern.name)
+                .onChange(value => {
+                    pattern.name = value;
                     headingSetting.setName(value || fallbackHeading);
                     this.plugin.debouncedSaveSettings();
                 }));
+    }
 
-        // Regular expression with validation
-        const regexSetting = new Setting(patternContainer)
+    private renderRegexSetting(container: HTMLElement, pattern: UrlPattern, onChange: () => void): void {
+        const regexSetting = new Setting(container)
             .setName('Regular expression')
             .setDesc('Match the URL with a regular expression. Use \\. for a literal dot.');
         regexSetting.settingEl.addClass('url-formatter-stacked');
         regexSetting.addText(text => {
             text.setPlaceholder('e.g., https:\\/\\/([A-Za-z0-9-]+)\\.example\\.com\\/([A-Z0-9-]+)')
-                .setValue(patternConfig.pattern)
-                .onChange((value) => {
-                    patternConfig.pattern = value;
-
-                    // Validate regex and provide visual feedback
-                    try {
-                        new RegExp(value);
-                        text.inputEl.removeClass('url-formatter-invalid-regex');
-                    } catch (e) {
-                        text.inputEl.addClass('url-formatter-invalid-regex');
-                    }
-
-                    updatePreview();
-                    this.plugin.debouncedSaveSettings();
+                .setValue(pattern.pattern)
+                .onChange(value => {
+                    pattern.pattern = value;
+                    text.inputEl.classList.toggle('url-formatter-invalid-regex', regexError(value) !== null);
+                    onChange();
                 });
         });
+    }
 
-        // Output format string
-        const formatSetting = new Setting(patternContainer)
+    private renderFormatSetting(container: HTMLElement, pattern: UrlPattern, onChange: () => void): void {
+        const formatSetting = new Setting(container)
             .setName('Output format string')
             .setDesc('Use $0 for the full match and $1, $2, etc. for capture groups.');
         formatSetting.settingEl.addClass('url-formatter-stacked');
         formatSetting.addText(text => {
             text.setPlaceholder('e.g., $2 ($1)')
-                .setValue(patternConfig.formatString)
-                .onChange((value) => {
-                    patternConfig.formatString = value;
-                    updatePreview();
-                    this.plugin.debouncedSaveSettings();
+                .setValue(pattern.formatString)
+                .onChange(value => {
+                    pattern.formatString = value;
+                    onChange();
                 });
         });
+    }
 
-        const options = patternContainer.createEl('details');
+    private renderCaptureOptions(container: HTMLElement, pattern: UrlPattern, onChange: () => void): void {
+        const options = container.createEl('details');
         options.createEl('summary', { text: 'Format captured text' });
         new Setting(options)
             .setName('Decode URL escapes')
             .setDesc("Turn %20 into a space and %27 into an apostrophe before replacing characters.")
             .addToggle(toggle => toggle
-                .setValue(patternConfig.decodeUrl ?? false)
+                .setValue(pattern.decodeUrl ?? false)
                 .onChange(value => {
-                    patternConfig.decodeUrl = value;
-                    updatePreview();
-                    this.plugin.debouncedSaveSettings();
+                    pattern.decodeUrl = value;
+                    onChange();
                 }));
 
         new Setting(options)
@@ -201,11 +162,10 @@ export class UrlFormatterSettingTab extends PluginSettingTab {
             .setDesc('Enter each character once, e.g. -_ for hyphens and underscores. Leave blank to skip.')
             .addText(text => text
                 .setPlaceholder('-_')
-                .setValue(patternConfig.replaceCharacters ?? '')
+                .setValue(pattern.replaceCharacters ?? '')
                 .onChange(value => {
-                    patternConfig.replaceCharacters = value;
-                    updatePreview();
-                    this.plugin.debouncedSaveSettings();
+                    pattern.replaceCharacters = value;
+                    onChange();
                 }));
 
         new Setting(options)
@@ -213,38 +173,81 @@ export class UrlFormatterSettingTab extends PluginSettingTab {
             .setDesc('Defaults to one space. Clear the field to remove the characters.')
             .addText(text => text
                 .setPlaceholder('Remove characters')
-                .setValue(patternConfig.replacementText ?? ' ')
+                .setValue(pattern.replacementText ?? ' ')
                 .onChange(value => {
-                    patternConfig.replacementText = value;
-                    updatePreview();
-                    this.plugin.debouncedSaveSettings();
+                    pattern.replacementText = value;
+                    onChange();
                 }));
+    }
 
-        // Live tester: paste a sample URL and preview the formatted result
-        const testSetting = new Setting(patternContainer)
+    private renderPreview(container: HTMLElement, pattern: UrlPattern): () => void {
+        let testUrl = '';
+        const refresh = () => this.updatePreview(preview, pattern, testUrl);
+
+        const testSetting = new Setting(container)
             .setName('Test with a sample URL')
             .setDesc('Try one URL, even while the pattern is disabled. Your sample is never saved.');
         testSetting.settingEl.addClass('url-formatter-stacked');
         testSetting.addTextArea(text => {
             text.inputEl.rows = 2;
             text.setPlaceholder('e.g., https://acme.example.com/ABC-123')
-                .onChange((value) => {
+                .onChange(value => {
                     testUrl = value.trim();
-                    updatePreview();
+                    refresh();
                 });
         });
 
-        previewEl = patternContainer.createDiv('url-formatter-preview');
-        updatePreview();
+        const preview = container.createDiv('url-formatter-preview');
+        refresh();
+        return refresh;
+    }
 
-        new Setting(patternContainer)
+    private updatePreview(preview: HTMLElement, pattern: UrlPattern, testUrl: string): void {
+        preview.removeClass('is-match', 'is-error');
+        const showError = (message: string) => {
+            preview.addClass('is-error');
+            preview.setText(message);
+        };
+
+        if (!testUrl) {
+            preview.setText('Enter a test URL above to see a live preview of the result.');
+            return;
+        }
+
+        const error = regexError(pattern.pattern);
+        if (error !== null) {
+            showError(`Invalid regular expression: ${error}`);
+            return;
+        }
+        if (!pattern.pattern || !pattern.formatString) {
+            preview.setText('Fill in the regular expression and output format string to preview.');
+            return;
+        }
+
+        const url = normalizeUrl(testUrl);
+        if (!url) {
+            showError('Enter one absolute URL without spaces or line breaks.');
+            return;
+        }
+
+        const result = formatUrlWithPattern(url, pattern);
+        if (!result) {
+            showError('✗ This URL does not match the regular expression.');
+            return;
+        }
+        preview.addClass('is-match');
+        preview.setText(`✓ ${result}`);
+    }
+
+    private renderRemoveButton(container: HTMLElement, pattern: UrlPattern): void {
+        new Setting(container)
             .addButton(button => button
                 .setButtonText('Remove pattern')
                 .setIcon('trash')
                 .setClass('mod-warning')
                 .onClick(async () => {
                     this.plugin.settings.urlPatterns = this.plugin.settings.urlPatterns.filter(
-                        p => p !== patternConfig
+                        p => p !== pattern
                     );
                     await this.plugin.saveSettings();
                     this.display();
