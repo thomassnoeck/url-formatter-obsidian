@@ -32,6 +32,15 @@ Or even:
 
 
 
+## How formatting works
+
+In **Settings → URL Formatter**, add a pattern and enter a regular expression and an output format. Use `$0` for the entire regex match and `$1`, `$2`, etc. for capture groups. The destination keeps the full URL even if the regex matches only part of it.
+
+- **Test with a sample URL** shows a live preview for that pattern, even when disabled. The sample is never saved.
+- The first enabled pattern that matches wins. Use the toggle beside a pattern to disable it without deleting it.
+- Paste a single absolute URL. Surrounding whitespace is trimmed. For spaces inside the URL, use `%20`. Multiple URLs, URLs mixed with notes, and unmatched text use Obsidian’s normal paste behavior.
+- With multiple cursors or selections, the same formatted link is inserted at each one.
+
 ## 🎯 Usage Examples
 
 Here are practical examples showing how to configure patterns and their outputs:

@@ -13,7 +13,7 @@ export default {
     entryFileNames: 'main.js'
   },
   plugins: [
-    typescript(),
+    typescript({ sourceMap: !isProd, inlineSources: !isProd }),
     nodeResolve({ browser: true }),
     commonjs()
   ],

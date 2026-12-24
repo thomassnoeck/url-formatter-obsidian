@@ -25,7 +25,8 @@
     width: 100%;
 }
 
-.url-formatter-stacked .setting-item-control input[type='text'] {
+.url-formatter-stacked .setting-item-control input[type='text'],
+.url-formatter-stacked .setting-item-control textarea {
     width: 100%;
     font-family: var(--font-monospace);
 }

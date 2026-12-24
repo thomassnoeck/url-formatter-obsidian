@@ -1,4 +1,5 @@
 import { App, PluginSettingTab, Setting } from 'obsidian';
+import { formatUrlWithPattern, normalizeUrl } from './formatter';
 import type UrlFormatterPlugin from '../main';
 import type { UrlPattern } from './types';
 
@@ -18,12 +19,12 @@ export class UrlFormatterSettingTab extends PluginSettingTab {
         const { containerEl } = this;
         containerEl.empty();
 
-        new Setting(containerEl).setName("Custom url patterns").setHeading();
-        containerEl.createEl('p', { text: 'Define custom url patterns to automatically format pasted links into clean Markdown. Each pattern requires:' });
+        new Setting(containerEl).setName("Custom URL patterns").setHeading();
+        containerEl.createEl('p', { text: 'The first enabled pattern that matches a pasted URL determines the link text. Each pattern has:' });
 
         const ul = containerEl.createEl('ul');
         ul.createEl('li', { text: 'A friendly name for identification.' });
-        ul.createEl('li', { text: 'A regular expression (regex) that matches the url.' });
+        ul.createEl('li', { text: 'A regular expression (regex) that matches the URL.' });
         const liWithCode = ul.createEl('li');
         liWithCode.appendText('An output format string using ');
         liWithCode.createEl('code', { text: '$0' });
@@ -32,7 +33,7 @@ export class UrlFormatterSettingTab extends PluginSettingTab {
         liWithCode.appendText(', ');
         liWithCode.createEl('code', { text: '$2' });
         liWithCode.appendText(', etc., for capture groups.');
-        ul.createEl('li', { text: 'Use the test field under each pattern to try it on a sample url and preview the result.' });
+        ul.createEl('li', { text: 'Use the test field under each pattern to try it on a sample URL and preview the result.' });
 
         // Render each existing URL pattern
         this.plugin.settings.urlPatterns.forEach((patternConfig, index) => {
@@ -77,7 +78,7 @@ export class UrlFormatterSettingTab extends PluginSettingTab {
         const patternContainer = containerEl.createDiv('url-formatter-pattern-item');
         const fallbackHeading = `Pattern ${index + 1}`;
 
-        // Sample url the user is testing this pattern against (not persisted)
+        // Sample URL the user is testing this pattern against (not persisted)
         let testUrl = '';
         let previewEl: HTMLElement;
 
@@ -85,7 +86,7 @@ export class UrlFormatterSettingTab extends PluginSettingTab {
             previewEl.removeClass('is-match', 'is-error');
 
             if (!testUrl) {
-                previewEl.setText('Enter a test url above to see a live preview of the result.');
+                previewEl.setText('Enter a test URL above to see a live preview of the result.');
                 return;
             }
 
@@ -102,13 +103,20 @@ export class UrlFormatterSettingTab extends PluginSettingTab {
                 return;
             }
 
-            const result = this.plugin.formatUrlWithPattern(testUrl, patternConfig);
+            const url = normalizeUrl(testUrl);
+            if (!url) {
+                previewEl.addClass('is-error');
+                previewEl.setText('Enter one absolute URL without spaces or line breaks.');
+                return;
+            }
+
+            const result = formatUrlWithPattern(url, patternConfig);
             if (result) {
                 previewEl.addClass('is-match');
                 previewEl.setText(`✓ ${result}`);
             } else {
                 previewEl.addClass('is-error');
-                previewEl.setText('✗ This url does not match the regular expression.');
+                previewEl.setText('✗ This URL does not match the regular expression.');
             }
         };
 
@@ -139,7 +147,7 @@ export class UrlFormatterSettingTab extends PluginSettingTab {
         // Regular expression with validation
         const regexSetting = new Setting(patternContainer)
             .setName('Regular expression')
-            .setDesc('The regex to match the url. Escape literal dots and slashes with a backslash: \\. and \\/');
+            .setDesc('Match the URL with a regular expression. Use \\. for a literal dot.');
         regexSetting.settingEl.addClass('url-formatter-stacked');
         regexSetting.addText(text => {
             text.setPlaceholder('e.g., https:\\/\\/([A-Za-z0-9-]+)\\.example\\.com\\/([A-Z0-9-]+)')
@@ -163,7 +171,7 @@ export class UrlFormatterSettingTab extends PluginSettingTab {
         // Output format string
         const formatSetting = new Setting(patternContainer)
             .setName('Output format string')
-            .setDesc('Use $0 for the full url match, $1, $2, etc., for regex capture groups. e.g., "Blog: $1 - $2!"');
+            .setDesc('Use $0 for the full match and $1, $2, etc. for capture groups.');
         formatSetting.settingEl.addClass('url-formatter-stacked');
         formatSetting.addText(text => {
             text.setPlaceholder('e.g., $2 ($1)')
@@ -212,12 +220,13 @@ export class UrlFormatterSettingTab extends PluginSettingTab {
                     this.plugin.debouncedSaveSettings();
                 }));
 
-        // Live tester: paste a sample url and preview the formatted result
+        // Live tester: paste a sample URL and preview the formatted result
         const testSetting = new Setting(patternContainer)
-            .setName('Test with a sample url')
-            .setDesc('Paste an example url to preview what this pattern produces. (not saved)');
+            .setName('Test with a sample URL')
+            .setDesc('Try one URL, even while the pattern is disabled. Your sample is never saved.');
         testSetting.settingEl.addClass('url-formatter-stacked');
-        testSetting.addText(text => {
+        testSetting.addTextArea(text => {
+            text.inputEl.rows = 2;
             text.setPlaceholder('e.g., https://acme.example.com/ABC-123')
                 .onChange((value) => {
                     testUrl = value.trim();
@@ -228,7 +237,6 @@ export class UrlFormatterSettingTab extends PluginSettingTab {
         previewEl = patternContainer.createDiv('url-formatter-preview');
         updatePreview();
 
-        // Remove button - fixed closure bug by using filter instead of splice
         new Setting(patternContainer)
             .addButton(button => button
                 .setButtonText('Remove pattern')

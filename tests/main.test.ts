@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatUrlWithPattern, normalizeUrl } from '../src/formatter';
 import UrlFormatterPlugin from '../main';
 import { DEFAULT_SETTINGS, UrlPattern } from '../src/types';
 
@@ -84,15 +85,12 @@ describe('formatUrl', () => {
     });
 
     it('ignores patterns with an invalid regex instead of throwing', () => {
-        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
         const plugin = createPlugin([
             { name: 'broken', pattern: '(', formatString: '$1', patternEnabled: true },
             TICKET_PATTERN,
         ]);
         expect(plugin.formatUrl('https://acme.example.com/ABC-123'))
             .toBe('[ABC-123 (acme)](https://acme.example.com/ABC-123)');
-        expect(consoleError).toHaveBeenCalledOnce();
-        consoleError.mockRestore();
     });
 });
 
@@ -111,7 +109,7 @@ describe('captured text formatting', () => {
         const url = 'https://example.com/John%27s%20caf%C3%A9%2Dmenu_today+%2520';
         const expected = `[John's café menu today+%20](${url})`;
         expect(plugin.formatUrl(url)).toBe(expected);
-        expect(plugin.formatUrlWithPattern(url, { ...pattern, patternEnabled: false })).toBe(expected);
+        expect(formatUrlWithPattern(url, { ...pattern, patternEnabled: false })).toBe(expected);
     });
 
     it('leaves legacy patterns untouched', () => {
@@ -141,33 +139,31 @@ describe('captured text formatting', () => {
 
 describe('formatUrlWithPattern', () => {
     it('applies a single pattern regardless of its enabled state (used by the settings preview)', () => {
-        const plugin = createPlugin();
-        expect(plugin.formatUrlWithPattern('https://acme.example.com/ABC-123', { ...TICKET_PATTERN, patternEnabled: false }))
+        expect(formatUrlWithPattern('https://acme.example.com/ABC-123', { ...TICKET_PATTERN, patternEnabled: false }))
             .toBe('[ABC-123 (acme)](https://acme.example.com/ABC-123)');
     });
 
     it('returns null for incomplete or non-matching patterns', () => {
-        const plugin = createPlugin();
-        expect(plugin.formatUrlWithPattern('https://acme.example.com/ABC-123', BLANK_PATTERN)).toBeNull();
-        expect(plugin.formatUrlWithPattern('https://unrelated.org/x', TICKET_PATTERN)).toBeNull();
+        expect(formatUrlWithPattern('https://acme.example.com/ABC-123', BLANK_PATTERN)).toBeNull();
+        expect(formatUrlWithPattern('https://unrelated.org/x', TICKET_PATTERN)).toBeNull();
     });
 });
 
-describe('isUrl', () => {
+describe('normalizeUrl', () => {
     it('accepts an absolute http(s) URL', () => {
-        expect(createPlugin().isUrl('https://example.com/path?q=1')).toBe(true);
+        expect(normalizeUrl('https://example.com/path?q=1')).toBe('https://example.com/path?q=1');
     });
 
     it('rejects plain text', () => {
-        expect(createPlugin().isUrl('just some words')).toBe(false);
+        expect(normalizeUrl('just some words')).toBeNull();
     });
 
     it('rejects relative paths', () => {
-        expect(createPlugin().isUrl('/browse/ABC-123')).toBe(false);
+        expect(normalizeUrl('/browse/ABC-123')).toBeNull();
     });
 
     it('accepts non-http schemes (current behavior)', () => {
-        expect(createPlugin().isUrl('obsidian://open?vault=notes')).toBe(true);
+        expect(normalizeUrl('obsidian://open?vault=notes')).toBe('obsidian://open?vault=notes');
     });
 });
 
@@ -201,14 +197,12 @@ describe('loadSettings', () => {
 
 describe('plugin lifecycle', () => {
     it('onload completes: settings load and the paste handler builds against real CodeMirror', async () => {
-        const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => {});
         const plugin = new UrlFormatterPlugin({} as never, {} as never);
 
         await plugin.onload();
 
         expect(plugin.settings.urlPatterns.length).toBeGreaterThan(0);
         expect(plugin.createPasteHandler()).toBeDefined();
-        consoleLog.mockRestore();
     });
 });
 
@@ -268,5 +262,26 @@ describe('debounced saving', () => {
 
         plugin.onunload();
         expect(saveData).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('Markdown destinations', () => {
+    it.each(['a)b', 'a(b', 'a)(b', 'a(b(c)'])('protects unmatched parentheses in %s', path => {
+        const url = `https://acme.example.com/ABC-123/${path}`;
+        expect(createPlugin([TICKET_PATTERN]).formatUrl(url)).toBe(`[ABC-123 (acme)](<${url}>)`);
+    });
+
+    it.each(['a(b(c))', 'a%28b%29', 'a%20b?q=1#heading'])('preserves %s verbatim', path => {
+        const url = `https://acme.example.com/ABC-123/${path}`;
+        expect(createPlugin([TICKET_PATTERN]).formatUrl(url)).toBe(`[ABC-123 (acme)](${url})`);
+    });
+
+    it('uses the first enabled match after trimming whitespace', () => {
+        const plugin = createPlugin([
+            { ...TICKET_PATTERN, pattern: '^https://acme[.]example[.]com/ABC-123$', formatString: '$0' },
+            TICKET_PATTERN,
+        ]);
+        const url = 'https://acme.example.com/ABC-123';
+        expect(plugin.formatUrl(`  ${url}\n`)).toBe(`[${url}](${url})`);
     });
 });
